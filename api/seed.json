@@ -1,0 +1,88 @@
+[
+ {
+  "id": "prod-1",
+  "name": "Nike Air Force 1 Low \"Triple White\"",
+  "category": "Shoes",
+  "price": 1850,
+  "sizes": [
+   "UK 6",
+   "UK 7",
+   "UK 8",
+   "UK 9",
+   "UK 10"
+  ],
+  "description": "Authentic crisp white leather sneakers with classic Air cushioning. Perfect for everyday Lusaka street style or smart-casual outings.",
+  "image": "https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?auto=format&fit=crop&w=800&q=80",
+  "badge": "Bestseller"
+ },
+ {
+  "id": "prod-2",
+  "name": "Zara Oversized Linen Blazer",
+  "category": "Clothing",
+  "price": 1450,
+  "sizes": [
+   "XS",
+   "S",
+   "M",
+   "L",
+   "XL"
+  ],
+  "description": "Breathable cream linen-blend tailored blazer. Lightweight enough for warm Zambian afternoons while keeping a sharp, executive silhouette.",
+  "image": "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=800&q=80",
+  "badge": "New Arrival"
+ },
+ {
+  "id": "prod-3",
+  "name": "Adidas Originals Essential Hoodie",
+  "category": "Clothing",
+  "price": 1150,
+  "sizes": [
+   "S",
+   "M",
+   "L",
+   "XL"
+  ],
+  "description": "Heavyweight cotton-fleece hoodie in muted charcoal. Ideal for cool evenings in Ndola, Kitwe, or Lusaka.",
+  "image": "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=800&q=80",
+  "badge": ""
+ },
+ {
+  "id": "prod-4",
+  "name": "Michael Kors Structured Crossbody Bag",
+  "category": "Accessories",
+  "price": 2200,
+  "sizes": [
+   "One Size"
+  ],
+  "description": "Genuine pebbled leather crossbody bag with gold-tone hardware and adjustable strap. Fits phone, wallet, and essentials effortlessly.",
+  "image": "https://images.unsplash.com/photo-1584917865442-de89df76afd3?auto=format&fit=crop&w=800&q=80",
+  "badge": "Limited"
+ },
+ {
+  "id": "prod-5",
+  "name": "Classic Aviator Polarized Sunglasses",
+  "category": "Accessories",
+  "price": 480,
+  "sizes": [
+   "One Size"
+  ],
+  "description": "UV400 polarized lenses set in a sleek brushed gold frame. Comes with a hard protective case and cleaning cloth.",
+  "image": "https://images.unsplash.com/photo-1511499767150-a48a237f0083?auto=format&fit=crop&w=800&q=80",
+  "badge": ""
+ },
+ {
+  "id": "prod-6",
+  "name": "Chelsea Suede Ankle Boots",
+  "category": "Shoes",
+  "price": 1680,
+  "sizes": [
+   "UK 7",
+   "UK 8",
+   "UK 9",
+   "UK 10"
+  ],
+  "description": "Rich espresso suede boots with durable rubber soles and elastic side gussets. Versatile for both formal and weekend wear.",
+  "image": "https://images.unsplash.com/photo-1638247025967-b4e38f787b76?auto=format&fit=crop&w=800&q=80",
+  "badge": "Trending"
+ }
+]
