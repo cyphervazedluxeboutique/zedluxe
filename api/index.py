@@ -106,21 +106,34 @@ def order():
         bulk, least = i.pop('wholesale'), i.pop('minqty')
         if bulk and least > 1 and sum(x['qty'] for x in items if x['id'] == i['id']) >= least:
             i['price'] = bulk
+    for i in items:
+        if i['size'] in catalog[i['id']].get('out', []):
+            return {'error': f"{i['name']} ({i['size']}) is sold out. Remove it from your bag."}, 400
     f = {k: clean(d.get(k)) for k in ('customerName', 'phone', 'city', 'directions', 'paymentMethod')}
     if not items or not all(f.values()) or not re.fullmatch(r'\+260[79]\d{8}', f['phone']): return {'error': 'Missing order details.'}, 400
-    o = {**f, 'id': 'ZLX-' + secrets.token_hex(3).upper(), 'key': secrets.token_urlsafe(16), 'items': items,
-         'total': sum(i['price'] * i['qty'] for i in items), 'status': 'Pending Verification', 'createdAt': time.strftime('%H:%M', time.gmtime(time.time() + 7200))}
+    fee = (get('meta', 'fees') or {}).get(f['city'])
+    o = {**f, 'deliveryFee': fee, 'id': 'ZLX-' + secrets.token_hex(3).upper(), 'key': secrets.token_urlsafe(16), 'items': items,
+         'total': sum(i['price'] * i['qty'] for i in items) + (fee or 0), 'status': 'Pending Verification', 'createdAt': time.strftime('%H:%M', time.gmtime(time.time() + 7200))}
     put('order', o['id'], o)
     notify(f"🛍 New order {o['id']} — K{o['total']}", summary(o), reply_markup=buttons(o['id']))
     return jsonify(o)
 
 def summary(o):
     lines = '\n'.join(f"{i['qty']}x {i['name']} ({i['size']})" for i in o['items'])
+    fee = o.get('deliveryFee')
+    lines += '\nDelivery: ' + ('not set, confirm with customer' if fee is None else f'K{fee:g}')
     return f"{lines}\n{o['customerName']} {o['phone']}\n{o['city']}: {o['directions']}\n{o['paymentMethod']} — {o['status']}"
 
+NEXT = {'Pending Verification': ('Payment Approved', 'Payment Rejected'), 'Payment Rejected': ('Payment Approved',),
+        'Payment Approved': ('Dispatched', 'Payment Rejected'), 'Dispatched': ('Delivered',)}
+CITIES = ['Lusaka', 'Kitwe', 'Ndola', 'Livingstone', 'Kabwe', 'Chingola', 'Mufulira', 'Chipata']
+
 def buttons(ref):
-    return {'inline_keyboard': [[{'text': s, 'callback_data': f'{ref}|{s}'} for s in row]
-            for row in (('Payment Approved', 'Payment Rejected'), ('Dispatched', 'Delivered'))]}
+    steps = NEXT.get((get('order', ref) or {}).get('status'), ())
+    return {'inline_keyboard': [[{'text': s, 'callback_data': f'{ref}|{s}'} for s in steps]] if steps else []}
+
+@app.get('/api/fees')
+def delivery_fees(): return jsonify(get('meta', 'fees') or {})
 
 def owned(ref):
     o = get('order', ref)
@@ -136,6 +149,9 @@ def proof(ref):
     head = f.stream.read(12) if f else b''
     if not (head.startswith((b'\xff\xd8\xff', b'\x89PNG')) or head[8:12] == b'WEBP'): abort(400)
     f.stream.seek(0)
+    if o['status'] == 'Payment Rejected':
+        o['status'] = 'Pending Verification'
+        put('order', ref, o)
     r = tg('sendPhoto', files={'photo': (f.filename, f.stream, f.mimetype)}, chat_id=ADMIN,
            caption=f"Payment proof {ref} — K{o['total']}. Check your mobile money balance before approving.",
            reply_markup=json.dumps(buttons(ref)))
@@ -233,7 +249,7 @@ def state(value=None): put('meta', 'state', value)
 
 def menu():
     state()
-    show('What would you like to do?', [('📦 Products', 'l|0'), ('➕ Add product', 'n')], [('🧾 Orders', 'o')])
+    show('What would you like to do?', [('📦 Products', 'l|0'), ('➕ Add product', 'n')], [('🧾 Orders', 'o'), ('🚚 Delivery fees', 'f')])
 
 def listing(page):
     state()
@@ -249,13 +265,39 @@ def card(id):
     n = run("SELECT COUNT(*) FROM doc WHERE kind='photo' AND id LIKE :p", p=f'{id}-%')[0][0]
     bulk = f"K{p['wholesale']:g} from {p.get('minqty', 0)} pieces" if p.get('wholesale') else 'off'
     show(f"{p['name']}\nPrice: K{p['price']:g}\nBulk price: {bulk}\nCategory: {p['category']}\nSizes: {', '.join(p['sizes'])}\n"
-         f"Badge: {p.get('badge') or 'none'}\nPhotos uploaded: {n}/20\n\n{p.get('description', '')}",
+         f"Sold out: {', '.join(x for x in p['sizes'] if x in p.get('out', [])) or 'nothing'}\nBadge: {p.get('badge') or 'none'}\nPhotos uploaded: {n}/20\n\n{p.get('description', '')}",
          [('✏️ Name', f'e|{id}|name'), ('💰 Price', f'e|{id}|price')],
          [('📉 Bulk price', f'e|{id}|wholesale'), ('🔢 Bulk quantity', f'e|{id}|minqty')],
          [('📏 Sizes', f'e|{id}|sizes'), ('🗂 Category', f'e|{id}|category')],
          [('📝 Description', f'e|{id}|description'), ('🏷 Badge', f'e|{id}|badge')],
          [('📷 Add photos', f'ph|{id}'), ('🧹 Clear photos', f'cp|{id}')],
+         [('📦 Stock', f'st|{id}')],
          [('❌ Delete product', f'd|{id}')], [('⬅ Products', 'l|0')])
+
+def stock(id):
+    p = get('product', id)
+    if not p: return listing(0)
+    out = p.get('out', [])
+    rows = [[(f"{'❌ Sold out' if z in out else '✅ Available'} · {z}", f'tg|{id}|{n}')] for n, z in enumerate(p['sizes'])]
+    show(f"{p['name']}: tap a size to switch it.", *rows,
+         [('Mark all sold out', f'all|{id}|1'), ('All available', f'all|{id}|0')], [('⬅ Back', f'p|{id}')])
+
+def set_stock(act, arg):
+    id, value = arg.split('|')
+    p = get('product', id)
+    if not p: return listing(0)
+    if act == 'all': out = list(p['sizes']) if value == '1' else []
+    else:
+        size = p['sizes'][int(value)]
+        out = [z for z in p.get('out', []) if z != size] + ([] if size in p.get('out', []) else [size])
+    put('product', id, {**p, 'out': out})
+    stock(id)
+
+def fee_menu():
+    state()
+    fees = get('meta', 'fees') or {}
+    show('Tap a town to set its delivery fee.',
+         *[[(f"{c}: {'not set' if c not in fees else f'K{fees[c]:g}'}", f'fc|{n}')] for n, c in enumerate(CITIES)], [('⬅ Menu', 'm')])
 
 def categories():
     names = sorted({p['category'] for p in every('product')} | {'Clothing', 'Shoes', 'Accessories'})
@@ -275,6 +317,12 @@ def ask_photos(id):
 def feed(value):
     st = get('meta', 'state')
     if not st or st['step'] == 'photos': return menu()
+    if st['step'] == 'fee':
+        try: fee = float(value)
+        except ValueError: fee = -1
+        if not (math.isfinite(fee) and fee >= 0): return show('Send a number, for example 50. Send 0 for free delivery.')
+        put('meta', 'fees', {**(get('meta', 'fees') or {}), st['city']: fee})
+        return fee_menu()
     if st['step'] == 'edit':
         out = command({'text': f"/set {st['id']} {st['field']} {value}"})
         if out != 'Saved.': return show(f'{out} Try again.', [('✖ Cancel', f"p|{st['id']}")])
@@ -315,6 +363,13 @@ def tap(data):
     elif act == 'd!':
         show(command({'text': f'/del {arg}'}))
         listing(0)
+    elif act == 'st': stock(arg)
+    elif act in ('tg', 'all'): set_stock(act, arg)
+    elif act == 'f': fee_menu()
+    elif act == 'fc':
+        city = CITIES[int(arg)]
+        state({'step': 'fee', 'city': city})
+        show(f'Send the delivery fee for {city} in kwacha (0 for free).', [('✖ Cancel', 'f')])
     elif act == 'o':
         rows = [[(f"{o['id']} · K{o['total']:g} · {o['status']}", f"ov|{o['id']}")] for o in every('order')[-10:]]
         show('Recent orders' if rows else 'No orders yet.', *rows, [('⬅ Menu', 'm')])
@@ -350,9 +405,12 @@ def telegram():
                 tg('answerCallbackQuery', callback_query_id=q['id'])
                 return {}
             ref, s = q['data'].split('|')
-            if s in ('Payment Approved', 'Payment Rejected', 'Dispatched', 'Delivered') and (o := get('order', ref)):
+            o = get('order', ref)
+            if o and s in NEXT.get(o['status'], ()):
                 put('order', ref, {**o, 'status': s})
-                tg('sendMessage', chat_id=ADMIN, text=f'{ref}: {s}')
+                tg('sendMessage', chat_id=ADMIN, text=f'{ref}: {s}', reply_markup=buttons(ref))
+            else:
+                tg('sendMessage', chat_id=ADMIN, text=f"{ref} is '{o['status']}', so it can't be marked {s}." if o else f'{ref} no longer exists.')
         tg('answerCallbackQuery', callback_query_id=q['id'])
     elif m := u.get('message'):
         chat_id = str(m['chat']['id'])

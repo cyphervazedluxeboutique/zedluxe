@@ -494,9 +494,12 @@ function ZedLuxeApp() {
   const cartTotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
 
   // Handlers
+  const [fees, setFees] = useState({});
+  const deliveryFee = fees[checkoutForm.city];
+
   const openProductModal = (product) => {
     setSelectedProduct(product);
-    setSelectedSize(product.sizes[0] || 'One Size');
+    setSelectedSize(product.sizes.find((z) => !product.out?.includes(z)) || '');
   };
 
   useEffect(() => {
@@ -505,6 +508,7 @@ function ZedLuxeApp() {
       setCart((c) => c.filter((i) => list.some((x) => x.id === i.id)));
     }).catch(() => {});
     load();
+    api('/api/fees').then(setFees).catch(() => {});
     window.addEventListener('focus', load);
     return () => window.removeEventListener('focus', load);
   }, [checkoutStep]);
@@ -1021,6 +1025,9 @@ function ZedLuxeApp() {
                             </div>
                           );
                         })()}
+                        {product.sizes.every((z) => product.out?.includes(z)) && (
+                          <span className="absolute inset-0 z-10 flex items-center justify-center bg-white/70 text-sm font-bold uppercase tracking-wider text-neutral-900">Sold out</span>
+                        )}
                         {product.badge && (
                           <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 backdrop-blur text-[11px] font-semibold text-neutral-900 shadow-sm">
                             {product.badge}
@@ -1106,6 +1113,9 @@ function ZedLuxeApp() {
                   </span>
                 </div>
 
+                {currentOrder.deliveryFee > 0 && (
+                  <p className="text-xs text-neutral-500 mb-1">Total includes {formatZMW(currentOrder.deliveryFee)} delivery.</p>
+                )}
                 <p className="text-sm text-neutral-700 mb-3">
                   Please send{' '}
                   <strong className="text-neutral-900">
@@ -1253,8 +1263,9 @@ function ZedLuxeApp() {
                     {selectedProduct.sizes.map((size) => (
                       <button
                         key={size}
+                        disabled={selectedProduct.out?.includes(size)}
                         onClick={() => setSelectedSize(size)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                        className={`disabled:opacity-40 disabled:line-through px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
                           selectedSize === size
                             ? 'bg-neutral-900 text-white border-neutral-900'
                             : 'bg-white text-neutral-700 border-neutral-200 hover:border-neutral-400'
@@ -1270,9 +1281,10 @@ function ZedLuxeApp() {
               <div className="space-y-2.5">
                 <button
                   onClick={() => addToCart(selectedProduct, selectedSize)}
-                  className="w-full py-3.5 rounded-full bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 transition-colors"
+                  disabled={!selectedSize}
+                  className="w-full py-3.5 rounded-full bg-neutral-900 text-white text-sm font-semibold hover:bg-neutral-800 transition-colors disabled:opacity-50"
                 >
-                  Add to Bag — {formatZMW(selectedProduct.price)}
+                  {selectedSize ? `Add to Bag — ${formatZMW(selectedProduct.price)}` : 'Sold out'}
                 </button>
                 <button
                   onClick={() => openNegotiation(selectedProduct)}
@@ -1553,6 +1565,10 @@ function ZedLuxeApp() {
                 </div>
 
                 <div className="mt-auto pt-4">
+                  <p className="flex justify-between text-sm text-neutral-700">
+                    <span>Delivery to {checkoutForm.city}</span>
+                    <strong>{deliveryFee === undefined ? 'Confirmed by chat' : deliveryFee === 0 ? 'Free' : formatZMW(deliveryFee)}</strong>
+                  </p>
                   <button
                     type="submit"
                     disabled={isSubmittingOrder}
@@ -1564,7 +1580,7 @@ function ZedLuxeApp() {
                         Securing Order...
                       </>
                     ) : (
-                      `Place Order — ${formatZMW(cartTotal)}`
+                      `Place Order — ${formatZMW(cartTotal + (deliveryFee || 0))}`
                     )}
                   </button>
                 </div>
